@@ -1,0 +1,99 @@
+name: n8n-monitor
+
+x-api-env: &api-env
+  APP_KEY: ${APP_KEY:?Rode "make setup" (ou crie o .env a partir do .env.example) antes de subir}
+  APP_URL: http://localhost:${WEB_PORT:-8088}
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: 5432
+  DB_DATABASE: monitor
+  DB_USERNAME: monitor
+  DB_PASSWORD: ${DB_PASSWORD:-monitor}
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  SESSION_DRIVER: array
+  MONITOR_TOKEN: ${MONITOR_TOKEN:?defina MONITOR_TOKEN no .env}
+  MONITOR_ALERT_THRESHOLD: ${MONITOR_ALERT_THRESHOLD:-2}
+  MONITOR_ALERT_WEBHOOK_URL: ${MONITOR_ALERT_WEBHOOK_URL:-}
+  MONITOR_RETENTION_DAYS: ${MONITOR_RETENTION_DAYS:-30}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: monitor
+      POSTGRES_USER: monitor
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-monitor}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monitor -d monitor"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    image: n8n-monitor-api
+    environment:
+      <<: *api-env
+      SEED_DEMO: ${SEED_DEMO:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    build: ./backend
+    image: n8n-monitor-api
+    command: ["php", "artisan", "schedule:work"]
+    environment: *api-env
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-8088}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:-2.49.8}
+    profiles: ["n8n"]
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      GENERIC_TIMEZONE: ${TZ:-America/Sao_Paulo}
+      TZ: ${TZ:-America/Sao_Paulo}
+      N8N_SECURE_COOKIE: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      MONITOR_URL: http://api:8000
+      MONITOR_TOKEN: ${MONITOR_TOKEN}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    # Re-imports and publishes the example workflows on every start, then runs n8n normally.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        n8n import:workflow --separate --input=/workflows &&
+        n8n publish:workflow --id=pulsoErrorRprt01 &&
+        n8n publish:workflow --id=pulsoDemoPedido1 &&
+        exec n8n start
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  n8n-data:

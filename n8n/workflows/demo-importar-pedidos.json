@@ -1,0 +1,132 @@
+{
+  "id": "pulsoDemoPedido1",
+  "name": "Demo — Importar pedidos (instável)",
+  "active": true,
+  "nodes": [
+    {
+      "id": "6eb6f453-8b3d-4d5b-91c7-f7f05e813dcf",
+      "name": "Agendamento",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b37032c0-972e-4cea-ac96-a2a5c436256c",
+      "name": "Consultar API de pedidos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Simula uma integração instável: cerca de 1 em cada 4 execuções falha.\nif (Math.random() < 0.25) {\n  throw new Error('API de pedidos respondeu 503 (Service Unavailable)');\n}\n\nconst pedidos = Math.floor(Math.random() * 40) + 1;\n\nreturn [{ json: { pedidos, consultado_em: new Date().toISOString() } }];\n"
+      }
+    },
+    {
+      "id": "c8521459-76da-4b40-b5e5-c89cea881bcb",
+      "name": "Processar pedidos",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 3) + 1 }}",
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "0b6b4cb3-aaa9-4876-8b0c-eb18e1bb0d9d",
+      "name": "Reportar sucesso ao monitor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "notes": "Copie este nó para o fim dos seus workflows. Se o monitor estiver fora do ar, o workflow segue normalmente.",
+      "notesInFlow": true,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MONITOR_URL }}/api/v1/webhooks/n8n",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Monitor-Token",
+              "value": "={{ $env.MONITOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  workflow_id: $workflow.id,\n  workflow_name: $workflow.name,\n  execution_id: $execution.id,\n  status: 'success',\n  mode: $execution.mode,\n  started_at: $('Agendamento').first().json.timestamp,\n  finished_at: $now.toISO(),\n  payload: { pedidos: $('Consultar API de pedidos').first().json.pedidos }\n}) }}",
+        "options": {
+          "timeout": 5000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Agendamento": {
+      "main": [
+        [
+          {
+            "node": "Consultar API de pedidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar API de pedidos": {
+      "main": [
+        [
+          {
+            "node": "Processar pedidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar pedidos": {
+      "main": [
+        [
+          {
+            "node": "Reportar sucesso ao monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "pulsoErrorRprt01"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

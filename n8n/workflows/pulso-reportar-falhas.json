@@ -1,0 +1,70 @@
+{
+  "id": "pulsoErrorRprt01",
+  "name": "Pulso — Reportar falhas",
+  "active": false,
+  "nodes": [
+    {
+      "id": "6ce4038e-c392-4e61-979d-64340ee3cc74",
+      "name": "Quando um workflow falhar",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "dd772626-362b-4348-bdc3-d7cc3540b092",
+      "name": "Enviar falha ao monitor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MONITOR_URL }}/api/v1/webhooks/n8n",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Monitor-Token",
+              "value": "={{ $env.MONITOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  workflow_id: $json.workflow.id,\n  workflow_name: $json.workflow.name,\n  execution_id: $json.execution?.id ?? null,\n  status: 'error',\n  mode: $json.execution?.mode ?? null,\n  error_message: $json.execution?.error?.message ?? $json.trigger?.error?.message ?? 'Erro sem mensagem',\n  error_node: $json.execution?.lastNodeExecuted ?? null,\n  payload: { url: $json.execution?.url ?? null, retry_of: $json.execution?.retryOf ?? null }\n}) }}",
+        "options": {
+          "timeout": 5000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Quando um workflow falhar": {
+      "main": [
+        [
+          {
+            "node": "Enviar falha ao monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

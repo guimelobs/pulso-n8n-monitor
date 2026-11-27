@@ -1,0 +1,8 @@
+.env
+*.log
+.DS_Store
+
+# Gerados pelo Laravel Boost (rode "php artisan boost:install" para recriar)
+/backend/AGENTS.md
+/backend/CLAUDE.md
+/backend/boost.json
